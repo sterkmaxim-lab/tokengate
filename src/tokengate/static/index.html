@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tokengate usage</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5dad7, #3a423e); --fill: light-dark(#18794e, #4cc38a); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem;
+         background: light-dark(#fff, #151917); color: light-dark(#1b211e, #e6ebe8); }
+  h1 { font-size: 1.25rem; }
+  form { display: flex; gap: .5rem; align-items: end; }
+  label { flex: 1; }
+  input { display: block; width: 100%; box-sizing: border-box; }
+  input, button { font: inherit; padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 6px; }
+  #remaining { font-size: 2.5rem; font-weight: 600; margin: 2rem 0 0; }
+  progress { width: 100%; height: 1rem; accent-color: var(--fill); }
+  dl { display: grid; grid-template-columns: 1fr auto; border-top: 1px solid var(--line); }
+  dt, dd { margin: 0; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  dd { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>tokengate usage</h1>
+<form>
+  <label>Your key <input id="key" type="password" autocomplete="off" required placeholder="tg_…"></label>
+  <button>Show usage</button>
+</form>
+<p id="error" role="alert"></p>
+<section id="result" hidden>
+  <p id="remaining"></p>
+  <p id="summary"></p>
+  <progress id="bar" aria-label="Share of budget remaining"></progress>
+  <dl id="details"></dl>
+</section>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const usd = (n) => "$" + n.toFixed(n > 0 && n < 1 ? 4 : 2);
+
+  document.querySelector("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    $("error").textContent = "";
+    $("result").hidden = true;
+    try {
+      const response = await fetch("/v1/usage", { headers: { Authorization: `Bearer ${$("key").value}` } });
+      if (response.status === 401) throw new Error("This key is not valid.");
+      if (!response.ok) throw new Error(`The server answered with status ${response.status}.`);
+      show(await response.json());
+    } catch (error) {
+      $("error").textContent = error.message;
+    }
+  });
+
+  function show(u) {
+    $("remaining").textContent = `${usd(u.remaining_usd)} left`;
+    $("summary").textContent = `${u.name}: ${usd(u.charged_usd)} of ${usd(u.budget_usd)} used in ${u.month} (UTC)`;
+    $("bar").max = u.budget_usd || 1;
+    $("bar").value = u.remaining_usd;
+    const rows = { Requests: u.requests, "Input tokens": u.input_tokens, "Output tokens": u.output_tokens };
+    $("details").replaceChildren(...Object.entries(rows).flatMap(([name, value]) => {
+      const dt = document.createElement("dt"), dd = document.createElement("dd");
+      dt.textContent = name;
+      dd.textContent = value.toLocaleString("en-US");
+      return [dt, dd];
+    }));
+    $("result").hidden = false;
+  }
+</script>
+</body>
+</html>
